@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Login &amp; Registration — Jakarta Lepas Kunci{% endblock %}
+{% block content %}
+<!-- Displays currently active customer/staff session with one-click sign-out -->
+<div class="card">
+    <h1>Account Login &amp; Registration</h1>
+    <p class="muted">Dedicated sign-in page for customers and staff/managers.</p>
+    {% if active_customer or active_employee %}
+        <p class="muted">
+            Active Session:
+            {% if active_customer %}Customer <strong>{{ active_customer.FullName }}</strong> ({{ active_customer.CustomerID }}){% endif %}
+            {% if active_customer and active_employee %} | {% endif %}
+            {% if active_employee %}Staff <strong>{{ active_employee.FullName }}</strong> ({{ active_employee.EmployeeID }}, {{ active_employee.Role }}){% endif %}
+        </p>
+        <form method="post" action="{{ url_for('login_portal') }}">
+            <input type="hidden" name="action" value="logout_all">
+            <button type="submit" class="btn btn-outline">Sign Out Active Sessions</button>
+        </form>
+    {% endif %}
+</div>
+
+<!-- Separate Customer and Staff/Manager login forms -->
+<div class="grid-2">
+    <div class="card">
+        <h2>Customer Sign In</h2>
+        <form method="post" action="{{ url_for('login_portal') }}">
+            <input type="hidden" name="action" value="customer_login">
+            <div class="field">
+                <label for="identifier">Email or Customer ID</label>
+                <input type="text" id="identifier" name="identifier" placeholder="bagas.wijaya@gmail.com or CUST-0001" required>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="demo123" required>
+            </div>
+            <button type="submit" class="btn">Sign In as Customer</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Staff &amp; Manager Sign In</h2>
+        <form method="post" action="{{ url_for('login_portal') }}">
+            <input type="hidden" name="action" value="staff_login">
+            <div class="field">
+                <label for="employee_id">Staff Member</label>
+                <select id="employee_id" name="employee_id" required>
+                    {% for e in employees %}
+                        <option value="{{ e.EmployeeID }}">{{ e.EmployeeID }} - {{ e.FullName }} ({{ e.Role }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline">Sign In as Staff</button>
+        </form>
+    </div>
+</div>
+
+<!-- Customer onboarding form: collects unique SIM A & KTP and sets initial KYC to Pending -->
+<div class="card">
+    <h2>New Customer Registration</h2>
+    <form method="post" action="{{ url_for('login_portal') }}" class="form-grid">
+        <input type="hidden" name="action" value="customer_register">
+        <div class="field">
+            <label for="full_name">Full Name</label>
+            <input type="text" id="full_name" name="full_name" required>
+        </div>
+        <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" required>
+        </div>
+        <div class="field">
+            <label for="phone_number">Phone Number</label>
+            <input type="text" id="phone_number" name="phone_number" placeholder="+62812..." required>
+        </div>
+        <div class="field">
+            <label for="sim_a">Driver License (SIM A)</label>
+            <input type="text" id="sim_a" name="sim_a" required>
+        </div>
+        <div class="field">
+            <label for="ktp">National ID (KTP / NIK)</label>
+            <input type="text" id="ktp" name="ktp" required>
+        </div>
+        <div class="field">
+            <label for="reg_password">Password</label>
+            <input type="password" id="reg_password" name="password" required>
+        </div>
+        <div class="field">
+            <button type="submit" class="btn">Register Account</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

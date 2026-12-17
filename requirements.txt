@@ -1,0 +1,4 @@
+# Python dependencies for the Flask web server and MySQL connector
+flask==3.0.3
+mysql-connector-python==9.0.0
+werkzeug==3.0.3

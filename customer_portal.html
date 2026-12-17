@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Customer Portal — Jakarta Lepas Kunci{% endblock %}
+{% block content %}
+<!-- Customer session status and KYC badge -->
+<div class="card">
+    <h1>Customer Portal</h1>
+    {% if active_customer %}
+        <p class="muted">Signed in as <strong>{{ active_customer.FullName }}</strong> ({{ active_customer.CustomerID }}) &mdash; KYC Status: <strong>{{ active_customer.VerificationStatus }}</strong></p>
+        <form method="post" action="{{ url_for('customer_portal') }}">
+            <input type="hidden" name="action" value="customer_logout">
+            <button type="submit" class="btn btn-outline">Sign Out</button>
+        </form>
+    {% else %}
+        <p class="muted">You are browsing as a guest. <a href="{{ url_for('login_portal') }}">Sign in on the Login page</a> to create bookings or view your private reservations.</p>
+    {% endif %}
+</div>
+
+<div class="tab-bar">
+    <button type="button" class="tab-btn active" onclick="switchTab('tab-search', this)">1. Fleet &amp; Availability</button>
+    <button type="button" class="tab-btn" onclick="switchTab('tab-book', this)">2. Book a Vehicle</button>
+    <button type="button" class="tab-btn" onclick="switchTab('tab-bookings', this)">3. My Bookings</button>
+</div>
+
+<!-- Tab 1: Conflict-free vehicle availability search (includes 2-hr turnaround buffer & VehicleLog) -->
+<div id="tab-search" class="tab-panel active card">
+    <h2>Available Fleet</h2>
+    <form method="get" action="{{ url_for('customer_portal') }}" class="form-grid">
+        <div class="field">
+            <label for="vehicle_type">Vehicle Type</label>
+            <select id="vehicle_type" name="vehicle_type">
+                <option value="">All Types</option>
+                {% for vt in ['MPV', 'SUV', 'City Car', 'Electric'] %}
+                    <option value="{{ vt }}" {% if vehicle_type == vt %}selected{% endif %}>{{ vt }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="start_dt">Pickup Date &amp; Time</label>
+            <input type="datetime-local" id="start_dt" name="start_dt" value="{{ start_dt }}">
+        </div>
+        <div class="field">
+            <label for="end_dt">Return Date &amp; Time</label>
+            <input type="datetime-local" id="end_dt" name="end_dt" value="{{ end_dt }}">
+        </div>
+        <div class="field">
+            <button type="submit" class="btn">Search Availability</button>
+        </div>
+    </form>
+    {% if search_error %}
+        <div class="flash error" style="margin-top: 10px;">{{ search_error }}</div>
+    {% endif %}
+    <table>
+        <thead>
+            <tr>
+                <th>Vehicle</th>
+                <th>Plate</th>
+                <th>Type</th>
+                <th>Hourly Rate</th>
+                <th>Daily Rate</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in vehicles %}
+            <tr>
+                <td>{{ v.ModelName }} ({{ v.VehicleID }})</td>
+                <td>{{ v.LicensePlate }}</td>
+                <td>{{ v.VehicleType }}</td>
+                <td>Rp {{ "{:,.0f}".format(v.PricePerHour) }}</td>
+                <td>Rp {{ "{:,.0f}".format(v.PricePerDay) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5">No vehicles available for the selected filter.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Tab 2: Reservation creation for the authenticated customer -->
+<div id="tab-book" class="tab-panel card">
+    <h2>Create Rental Booking</h2>
+    {% if not active_customer %}
+        <p class="muted">Please <a href="{{ url_for('login_portal') }}">sign in as a customer</a> first to place a booking under your account.</p>
+    {% else %}
+        <form method="post" action="{{ url_for('customer_portal') }}" class="form-grid">
+            <input type="hidden" name="action" value="create_booking">
+            <div class="field">
+                <label for="book_vehicle_id">Vehicle</label>
+                <select id="book_vehicle_id" name="vehicle_id" required>
+                    {% for v in vehicles %}
+                        <option value="{{ v.VehicleID }}">
+                            {{ v.VehicleID }} - {{ v.ModelName }} (Rp {{ "{:,.0f}".format(v.PricePerHour) }}/hr | Rp {{ "{:,.0f}".format(v.PricePerDay) }}/day)
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="book_start_dt">Pickup Date &amp; Time</label>
+                <input type="datetime-local" id="book_start_dt" name="start_dt" value="{{ start_dt }}" required>
+            </div>
+            <div class="field">
+                <label for="book_end_dt">Return Date &amp; Time</label>
+                <input type="datetime-local" id="book_end_dt" name="end_dt" value="{{ end_dt }}" required>
+            </div>
+            <div class="field">
+                <label for="payment_method">Payment Method</label>
+                <select id="payment_method" name="payment_method">
+                    {% for pm in ['QRIS', 'Credit Card', 'Virtual Account', 'GoPay', 'Cash'] %}
+                        <option value="{{ pm }}">{{ pm }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <button type="submit" class="btn">Submit Booking</button>
+            </div>
+        </form>
+    {% endif %}
+</div>
+
+<!-- Tab 3: Session-isolated booking history (customers cannot see other customers' records) -->
+<div id="tab-bookings" class="tab-panel card">
+    <h2>My Reservations &amp; Payment Status</h2>
+    {% if not active_customer %}
+        <p class="muted">Sign in on the <a href="{{ url_for('login_portal') }}">Login page</a> to view your reservations.</p>
+    {% else %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Vehicle</th>
+                    <th>Rental Window</th>
+                    <th>Base Amount</th>
+                    <th>Order Status</th>
+                    <th>Payment</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in my_bookings %}
+                <tr>
+                    <td>{{ b.TransactionID }}</td>
+                    <td>{{ b.ModelName }}</td>
+                    <td>{{ b.StartDateTime }} &rarr; {{ b.EndDateTime }}</td>
+                    <td>Rp {{ "{:,.0f}".format(b.BaseAmount) }}</td>
+                    <td>{{ b.OrderStatus }}</td>
+                    <td>{{ b.PaymentStatus or 'N/A' }} ({{ b.PaymentMethod or '-' }})</td>
+                    <td>
+                        {% if b.OrderStatus in ('Pending Payment', 'Confirmed') %}
+                        <form method="post" action="{{ url_for('customer_portal') }}" style="display:inline;">
+                            <input type="hidden" name="action" value="cancel_booking">
+                            <input type="hidden" name="transaction_id" value="{{ b.TransactionID }}">
+                            <button type="submit" class="btn btn-outline">Cancel</button>
+                        </form>
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7">You have no bookings yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+</div>
+{% endblock %}

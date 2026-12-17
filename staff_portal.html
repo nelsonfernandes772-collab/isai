@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+{% block title %}Staff &amp; Manager Portal — Jakarta Lepas Kunci{% endblock %}
+{% block content %}
+<!-- Active staff session header -->
+<div class="card">
+    <h1>Staff &amp; Manager Operations Portal</h1>
+    {% if active_employee %}
+        <p class="muted">Active staff session: <strong>{{ active_employee.FullName }}</strong> ({{ active_employee.EmployeeID }} &mdash; {{ active_employee.Role }})</p>
+        <form method="post" action="{{ url_for('staff_portal') }}">
+            <input type="hidden" name="action" value="staff_logout">
+            <button type="submit" class="btn btn-outline">Sign Out Staff</button>
+        </form>
+    {% else %}
+        <p class="muted">No staff member signed in yet. <a href="{{ url_for('login_portal') }}">Go to the Login page</a> to sign in as an employee or manager.</p>
+    {% endif %}
+</div>
+
+<div class="tab-bar">
+    <button type="button" class="tab-btn active" onclick="switchTab('staff-kyc', this)">1. KYC &amp; Handover</button>
+    <button type="button" class="tab-btn" onclick="switchTab('staff-return', this)">2. Return, Penalty &amp; Logs</button>
+    <button type="button" class="tab-btn" onclick="switchTab('staff-reports', this)">3. Revenue &amp; Workload</button>
+</div>
+
+<!-- Tab 1: Customer KYC review and staff handover assignment (requires Verified KYC) -->
+<div id="staff-kyc" class="tab-panel active">
+    <div class="grid-2">
+        <div class="card">
+            <h2>Customer KYC Verification</h2>
+            <form method="post" action="{{ url_for('staff_portal') }}">
+                <input type="hidden" name="action" value="update_kyc">
+                <div class="field">
+                    <label for="kyc_cust">Customer</label>
+                    <select id="kyc_cust" name="customer_id" required>
+                        {% for c in customers %}
+                            <option value="{{ c.CustomerID }}">{{ c.CustomerID }} - {{ c.FullName }} [{{ c.VerificationStatus }}]</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="kyc_status">Verification Status</label>
+                    <select id="kyc_status" name="verification_status">
+                        <option value="Verified">Verified</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Flagged">Flagged</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn">Update KYC</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Assign Staff &amp; Handover Status</h2>
+            <form method="post" action="{{ url_for('staff_portal') }}">
+                <input type="hidden" name="action" value="handover">
+                <div class="field">
+                    <label for="ho_trx">Rental Transaction</label>
+                    <select id="ho_trx" name="transaction_id" required>
+                        {% for t in transactions %}
+                            <option value="{{ t.TransactionID }}">
+                                {{ t.TransactionID }} - {{ t.CustomerName }} (KYC: {{ t.VerificationStatus }}, {{ t.OrderStatus }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="ho_emp">Assigned Staff</label>
+                    <select id="ho_emp" name="employee_id">
+                        {% for e in employees %}
+                            <option value="{{ e.EmployeeID }}" {% if active_employee and active_employee.EmployeeID == e.EmployeeID %}selected{% endif %}>
+                                {{ e.EmployeeID }} - {{ e.FullName }} ({{ e.Role }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="ho_status">New Order Status</label>
+                    <select id="ho_status" name="order_status">
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Ongoing">Ongoing</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn">Save Handover</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Transactions Queue</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Customer</th>
+                    <th>KYC</th>
+                    <th>Vehicle</th>
+                    <th>Staff</th>
+                    <th>Window</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in transactions %}
+                <tr>
+                    <td>{{ t.TransactionID }}</td>
+                    <td>{{ t.CustomerName }}</td>
+                    <td>{{ t.VerificationStatus }}</td>
+                    <td>{{ t.ModelName }} ({{ t.LicensePlate }})</td>
+                    <td>{{ t.EmployeeID or 'Unassigned' }}</td>
+                    <td>{{ t.StartDateTime }} &rarr; {{ t.EndDateTime }}</td>
+                    <td>{{ t.OrderStatus }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tab 2: Vehicle return completion, optional penalty entry, and post-return VehicleLog -->
+<div id="staff-return" class="tab-panel">
+    <div class="grid-2">
+        <div class="card">
+            <h2>Process Vehicle Return &amp; Penalty</h2>
+            <form method="post" action="{{ url_for('staff_portal') }}">
+                <input type="hidden" name="action" value="process_return">
+                <div class="field">
+                    <label for="ret_trx">Transaction</label>
+                    <select id="ret_trx" name="transaction_id" required>
+                        {% for t in transactions %}
+                            {% if t.OrderStatus in ('Ongoing', 'Confirmed') %}
+                            <option value="{{ t.TransactionID }}">{{ t.TransactionID }} - {{ t.ModelName }} ({{ t.CustomerName }})</option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="actual_ret_dt">Actual Return Date &amp; Time</label>
+                    <input type="datetime-local" id="actual_ret_dt" name="actual_return_dt" required>
+                </div>
+                <div class="field">
+                    <label for="charge_type">Penalty Charge Type (optional)</label>
+                    <select id="charge_type" name="charge_type">
+                        <option value="">None</option>
+                        <option value="Late Return Overtime">Late Return Overtime</option>
+                        <option value="Fuel Shortage">Fuel Shortage</option>
+                        <option value="Damage">Damage</option>
+                        <option value="Cleaning">Cleaning</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="charge_amount">Penalty Amount (IDR, optional)</label>
+                    <input type="number" step="0.01" id="charge_amount" name="charge_amount" placeholder="0.00">
+                </div>
+                <div class="field">
+                    <label for="penalty_payment_method">Penalty Settlement Method</label>
+                    <select id="penalty_payment_method" name="penalty_payment_method">
+                        {% for pm in ['QRIS', 'Credit Card', 'Virtual Account', 'GoPay', 'Cash'] %}
+                            <option value="{{ pm }}">{{ pm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="charge_notes">Penalty Notes</label>
+                    <input type="text" id="charge_notes" name="charge_notes" placeholder="e.g., 65 mins late or missing 3L fuel">
+                </div>
+                <div class="field">
+                    <label for="log_action">Post-Return Vehicle Log</label>
+                    <select id="log_action" name="log_action">
+                        <option value="Turnaround Cleaning">Turnaround Cleaning (2-hr buffer)</option>
+                        <option value="Maintenance">Maintenance (4-hr window)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="log_emp">Log Staff</label>
+                    <select id="log_emp" name="log_employee_id">
+                        {% for e in employees %}
+                            <option value="{{ e.EmployeeID }}">{{ e.EmployeeID }} - {{ e.FullName }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="log_desc">Log Description</label>
+                    <input type="text" id="log_desc" name="log_description" placeholder="Post-trip wash &amp; inspection">
+                </div>
+                <button type="submit" class="btn">Complete Return</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Log Standalone Cleaning / Maintenance</h2>
+            <form method="post" action="{{ url_for('staff_portal') }}">
+                <input type="hidden" name="action" value="add_vehicle_log">
+                <div class="field">
+                    <label for="vl_veh">Vehicle</label>
+                    <select id="vl_veh" name="vehicle_id" required>
+                        {% for v in vehicles %}
+                            <option value="{{ v.VehicleID }}">{{ v.VehicleID }} - {{ v.ModelName }} ({{ v.LicensePlate }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="vl_emp">Staff Member</label>
+                    <select id="vl_emp" name="employee_id" required>
+                        {% for e in employees %}
+                            <option value="{{ e.EmployeeID }}">{{ e.EmployeeID }} - {{ e.FullName }} ({{ e.Role }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="vl_start">Start Date &amp; Time</label>
+                    <input type="datetime-local" id="vl_start" name="log_start_dt" required>
+                </div>
+                <div class="field">
+                    <label for="vl_end">End Date &amp; Time</label>
+                    <input type="datetime-local" id="vl_end" name="log_end_dt" required>
+                </div>
+                <div class="field">
+                    <label for="vl_action">Action Type</label>
+                    <select id="vl_action" name="action_type">
+                        <option value="Turnaround Cleaning">Turnaround Cleaning</option>
+                        <option value="Maintenance">Maintenance</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="vl_desc">Description</label>
+                    <input type="text" id="vl_desc" name="description" required>
+                </div>
+                <button type="submit" class="btn btn-outline">Save Vehicle Log</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Recorded Penalties audit table -->
+    <div class="card">
+        <h2>Recorded Penalties</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Charge ID</th>
+                    <th>Transaction</th>
+                    <th>Customer</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Recorded At</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in penalties %}
+                <tr>
+                    <td>{{ p.ChargeID }}</td>
+                    <td>{{ p.TransactionID }}</td>
+                    <td>{{ p.CustomerName }}</td>
+                    <td>{{ p.ChargeType }}</td>
+                    <td>Rp {{ "{:,.0f}".format(p.Amount) }}</td>
+                    <td>{{ p.RecordedAt }}</td>
+                    <td>{{ p.Notes }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7">No penalties recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Vehicle turnaround cleaning and maintenance logs -->
+    <div class="card">
+        <h2>Vehicle Logs</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Log ID</th>
+                    <th>Vehicle</th>
+                    <th>Staff</th>
+                    <th>Action</th>
+                    <th>Window</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in logs %}
+                <tr>
+                    <td>{{ l.LogID }}</td>
+                    <td>{{ l.VehicleID }} ({{ l.ModelName }})</td>
+                    <td>{{ l.EmployeeName }}</td>
+                    <td>{{ l.ActionType }}</td>
+                    <td>{{ l.StartDateTime }} &rarr; {{ l.EndDateTime }}</td>
+                    <td>{{ l.Description }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tab 3: Management & financial GROUP BY reports -->
+<div id="staff-reports" class="tab-panel">
+    <div class="card">
+        <h2>Revenue, Penalty Collections &amp; Refunds by Payment Method</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Payment Method</th>
+                    <th>Paid Rental Revenue</th>
+                    <th>Paid Penalty Collected</th>
+                    <th>Refunds</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in revenue_by_method %}
+                <tr>
+                    <td>{{ r.PaymentMethod }}</td>
+                    <td>Rp {{ "{:,.0f}".format(r.RentalRevenue) }}</td>
+                    <td>Rp {{ "{:,.0f}".format(r.PenaltyRevenue) }}</td>
+                    <td>Rp {{ "{:,.0f}".format(r.Refunds) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <h2>Penalties by Charge Type</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Charge Type</th>
+                        <th>Count</th>
+                        <th>Total Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in penalties_by_type %}
+                    <tr>
+                        <td>{{ p.ChargeType }}</td>
+                        <td>{{ p.ChargeCount }}</td>
+                        <td>Rp {{ "{:,.0f}".format(p.TotalAmount) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h2>Staff Workload</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Employee ID</th>
+                        <th>Name</th>
+                        <th>Role</th>
+                        <th>Handled Transactions</th>
+                        <th>Vehicle Logs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in staff_workload %}
+                    <tr>
+                        <td>{{ s.EmployeeID }}</td>
+                        <td>{{ s.FullName }}</td>
+                        <td>{{ s.Role }}</td>
+                        <td>{{ s.HandledTransactions }}</td>
+                        <td>{{ s.LoggedVehicleActions }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

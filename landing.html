@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Jakarta Lepas Kunci Mobility{% endblock %}
+{% block content %}
+<!-- Landing screen directing users to Login first, then to their role-specific portal -->
+<div class="card">
+    <h1>Jakarta Self-Drive (Lepas Kunci) Fleet Operations</h1>
+    <p class="muted">Sign in on the dedicated Login page first, then use the Customer Portal to book rentals or the Staff Portal to manage KYC, handovers, returns, logs, and reporting.</p>
+    <div class="grid-2">
+        <div class="card">
+            <h2>Account Login &amp; Registration</h2>
+            <p class="muted">Sign in as a Customer or Staff/Manager member, or register a new customer account.</p>
+            <a class="btn" href="{{ url_for('login_portal') }}">Go to Login Page</a>
+        </div>
+        <div class="card">
+            <h2>Role Portals</h2>
+            <p class="muted">Access the Customer self-service booking portal or the Staff &amp; Manager operations portal.</p>
+            <a class="btn btn-outline" href="{{ url_for('customer_portal') }}">Customer Portal</a>
+            <a class="btn btn-outline" href="{{ url_for('staff_portal') }}">Staff Portal</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
